@@ -107,7 +107,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
-        run: gh release create $env:GITHUB_REF_NAME dist/* --title "Multistream Dock $env:GITHUB_REF_NAME" --generate-notes
+        run: |
+          $pre = if ($env:GITHUB_REF_NAME -match '-') { '--prerelease' } else { $null }
+          gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist).FullName --title "Multistream Dock $env:GITHUB_REF_NAME" --generate-notes $pre
 
   linux-check:
     name: Linux compile check (headers only) + tests

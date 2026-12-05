@@ -1,5 +1,7 @@
 # Multistream Dock for OBS Studio
 
+Guide and walkthrough: https://www.ajaytheceo.com/blog/multistream-dock-obs-plugin
+
 Stream to several RTMP/RTMPS destinations at once — Twitch, YouTube, Facebook, Kick, X,
 Trovo or any custom server — from a single dock in OBS Studio, and see **before you go
 live** whether your upload speed and PC can handle it.
@@ -51,7 +53,7 @@ Requires **OBS Studio 33.0 or newer** (Windows x64).
 
 ## Install
 
-1. Download the latest Windows build from the **Actions** tab (or **Releases**).
+1. Download the latest Windows build from **[Releases](https://github.com/hiryu3-byte/obs-multistream-dock/releases)**.
 2. Close OBS, then either
    - run `obs-multistream-dock-<version>-windows-x64-installer.exe`, or
    - extract the zip into `C:\ProgramData\obs-studio\plugins` so you have
