@@ -1,0 +1,9 @@
+build/
+build_*/
+stage/
+dist/
+obs-sdk/
+obs-src/
+obs-release/
+qt6/
+*.zip

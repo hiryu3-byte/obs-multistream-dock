@@ -1,0 +1,130 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  OBS_VERSION: 33.0.3
+  OBS_DEPS_VERSION: 2026-10-23
+  # SHA-256 of windows-deps-qt6-<OBS_DEPS_VERSION>-x64.zip (from OBS 33.0.3's CMakePresets.json)
+  QT_DEPS_SHA256: 78cd7a138464bb6edcdd3b85fcd63a5a7c69e369629963f3bc395bab74fb3f47
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download OBS Studio ${{ env.OBS_VERSION }} (release binaries)
+        shell: pwsh
+        run: |
+          $zip = "OBS-Studio-$env:OBS_VERSION-Windows-x64.zip"
+          Invoke-WebRequest -Uri "https://github.com/obsproject/obs-studio/releases/download/$env:OBS_VERSION/$zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath obs-release
+          $bin = Get-ChildItem -Recurse -Path obs-release -Filter obs.dll | Select-Object -First 1
+          if (-not $bin) { throw "obs.dll not found in $zip" }
+          "OBS_BIN=$($bin.DirectoryName)" | Out-File -Append $env:GITHUB_ENV
+          Write-Host "OBS binaries: $($bin.DirectoryName)"
+          Get-ChildItem $bin.DirectoryName -Filter *.dll | Select-Object -ExpandProperty Name
+
+      - name: Download Qt 6 matching OBS (obs-deps ${{ env.OBS_DEPS_VERSION }})
+        shell: pwsh
+        run: |
+          $zip = "windows-deps-qt6-$env:OBS_DEPS_VERSION-x64.zip"
+          Invoke-WebRequest -Uri "https://github.com/obsproject/obs-deps/releases/download/$env:OBS_DEPS_VERSION/$zip" -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:QT_DEPS_SHA256) { throw "Qt package hash mismatch: $hash" }
+          Expand-Archive $zip -DestinationPath qt6
+          "QT_DIR=$PWD\qt6" | Out-File -Append $env:GITHUB_ENV
+
+      - name: Get OBS ${{ env.OBS_VERSION }} headers
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch $env:OBS_VERSION --filter=blob:none --sparse https://github.com/obsproject/obs-studio.git obs-src
+          git -C obs-src sparse-checkout set libobs frontend/api
+
+      - name: Make OBS SDK (headers + import libraries)
+        shell: pwsh
+        run: ./ci/make-obs-sdk.ps1 -ObsSource obs-src -ObsBin $env:OBS_BIN -Out obs-sdk
+
+      - name: Configure
+        shell: pwsh
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DOBS_SDK_DIR="$PWD\obs-sdk" -DCMAKE_PREFIX_PATH="$env:QT_DIR"
+
+      - name: Build
+        run: cmake --build build --config RelWithDebInfo --parallel
+
+      - name: Unit tests
+        run: ctest --test-dir build -C RelWithDebInfo --output-on-failure
+
+      - name: Check DLL dependencies against OBS
+        shell: pwsh
+        run: |
+          $dumpbin = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          $deps = & $dumpbin /nologo /dependents build\RelWithDebInfo\obs-multistream-dock.dll | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
+          $missing = @()
+          foreach ($d in $deps) {
+            $system = Test-Path "$env:SystemRoot\System32\$d"
+            $inObs = Test-Path (Join-Path $env:OBS_BIN $d)
+            Write-Host ("{0,-28} {1}" -f $d, $(if ($inObs) { 'shipped with OBS' } elseif ($system) { 'Windows' } else { 'MISSING' }))
+            if (-not $inObs -and -not $system) { $missing += $d }
+          }
+          if ($missing) { throw "These DLLs are not shipped with OBS $env:OBS_VERSION or Windows: $($missing -join ', ')" }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(obs-multistream-dock VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          "PLUGIN_VERSION=$version" | Out-File -Append $env:GITHUB_ENV
+          cmake --install build --config RelWithDebInfo --prefix stage
+          Get-ChildItem -Recurse stage | Select-Object -ExpandProperty FullName
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path stage\obs-multistream-dock -DestinationPath "dist\obs-multistream-dock-$version-windows-x64.zip"
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis -y --no-progress | Out-Null
+            $env:PATH += ";${env:ProgramFiles(x86)}\NSIS"
+          }
+          makensis /V2 /DVERSION=$version "/DSTAGE=$PWD\stage" "/DOUTFILE=$PWD\dist\obs-multistream-dock-$version-windows-x64-installer.exe" ci\installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obs-multistream-dock-${{ env.PLUGIN_VERSION }}-windows-x64
+          path: dist/*
+
+      - name: Publish GitHub release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: gh release create $env:GITHUB_REF_NAME dist/* --title "Multistream Dock $env:GITHUB_REF_NAME" --generate-notes
+
+  linux-check:
+    name: Linux compile check (headers only) + tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt 6 and libcurl
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libcurl4-openssl-dev libsimde-dev
+      - name: OBS ${{ env.OBS_VERSION }} headers
+        run: |
+          git clone --depth 1 --branch "$OBS_VERSION" --filter=blob:none --sparse https://github.com/obsproject/obs-studio.git obs-src
+          git -C obs-src sparse-checkout set libobs frontend/api
+          mkdir -p obs-sdk/include
+          cp -r obs-src/libobs/* obs-sdk/include/
+          cp obs-src/frontend/api/obs-frontend-api.h obs-sdk/include/
+          printf '#pragma once\n#define OBS_RELEASE_CANDIDATE 0\n#define OBS_BETA 0\n' > obs-sdk/include/obsconfig.h
+      - name: Build
+        run: |
+          cmake -S . -B build -DOBS_SDK_DIR="$PWD/obs-sdk" -DOBS_SDK_HEADERS_ONLY=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure

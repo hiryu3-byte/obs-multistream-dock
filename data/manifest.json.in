@@ -1,0 +1,14 @@
+{
+    "id": "obs-multistream-dock",
+    "name": "obs-multistream-dock",
+    "display_name": "Multistream Dock",
+    "version": "@PROJECT_VERSION@",
+    "description": "Stream to several RTMP destinations at once, with live bitrate control and upload/CPU checks.",
+    "long_description": "Adds a Multistream dock: per-destination start/stop, live bitrate slider with automatic congestion backoff, an upload speed test, and warnings when your settings exceed your upload, your CPU/GPU, or a platform's limits.",
+    "urls": {
+        "repository": "https://github.com/hiryu3-byte/obs-multistream-dock",
+        "support": "https://github.com/hiryu3-byte/obs-multistream-dock/issues"
+    },
+    "has_banner": false,
+    "has_icon": false
+}
