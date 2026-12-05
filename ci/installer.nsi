@@ -21,7 +21,8 @@ Unicode true
 Name "Multistream Dock ${VERSION}"
 OutFile "${OUTFILE}"
 RequestExecutionLevel admin
-InstallDir "$COMMONAPPDATA\obs-studio\plugins"
+; Real folder is set in .onInit: with SetShellVarContext all, $APPDATA = C:\ProgramData
+InstallDir "$PROGRAMFILES64\obs-studio-plugins-placeholder"
 ShowInstDetails show
 SetCompressor /SOLID lzma
 
@@ -38,7 +39,7 @@ SetCompressor /SOLID lzma
 
 Function .onInit
   SetShellVarContext all
-  StrCpy $INSTDIR "$COMMONAPPDATA\obs-studio\plugins"
+  StrCpy $INSTDIR "$APPDATA\obs-studio\plugins"
   ; Refuse to install over a running OBS (its DLLs would be locked).
   nsExec::ExecToStack 'cmd /c tasklist /FI "IMAGENAME eq obs64.exe" /NH | find /I "obs64.exe"'
   Pop $0 ; exit code (0 = OBS found)

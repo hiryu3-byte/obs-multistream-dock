@@ -95,7 +95,7 @@ jobs:
             choco install nsis -y --no-progress | Out-Null
             $env:PATH += ";${env:ProgramFiles(x86)}\NSIS"
           }
-          makensis /V2 /DVERSION=$version "/DSTAGE=$PWD\stage" "/DOUTFILE=$PWD\dist\obs-multistream-dock-$version-windows-x64-installer.exe" ci\installer.nsi
+          makensis /V2 /WX /DVERSION=$version "/DSTAGE=$PWD\stage" "/DOUTFILE=$PWD\dist\obs-multistream-dock-$version-windows-x64-installer.exe" ci\installer.nsi
           if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
           Get-ChildItem dist
 
