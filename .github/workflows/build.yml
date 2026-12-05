@@ -72,7 +72,8 @@ jobs:
           $deps = & $dumpbin /nologo /dependents build\RelWithDebInfo\obs-multistream-dock.dll | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
           $missing = @()
           foreach ($d in $deps) {
-            $system = Test-Path "$env:SystemRoot\System32\$d"
+            # api-ms-*/ext-ms-* are Windows API sets (virtual DLLs, always present).
+            $system = (Test-Path "$env:SystemRoot\System32\$d") -or ($d -match '^(api|ext)-ms-')
             $inObs = Test-Path (Join-Path $env:OBS_BIN $d)
             Write-Host ("{0,-28} {1}" -f $d, $(if ($inObs) { 'shipped with OBS' } elseif ($system) { 'Windows' } else { 'MISSING' }))
             if (-not $inObs -and -not $system) { $missing += $d }
