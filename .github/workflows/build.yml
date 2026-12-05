@@ -5,6 +5,8 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -102,14 +104,21 @@ jobs:
           name: obs-multistream-dock-${{ env.PLUGIN_VERSION }}-windows-x64
           path: dist/*
 
-      - name: Publish GitHub release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Attach downloads to the GitHub release
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          $pre = if ($env:GITHUB_REF_NAME -match '-') { '--prerelease' } else { $null }
-          gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist).FullName --title "Multistream Dock $env:GITHUB_REF_NAME" --generate-notes $pre
+          $tag = if ($env:GITHUB_EVENT_NAME -eq 'release') { '${{ github.event.release.tag_name }}' } else { $env:GITHUB_REF_NAME }
+          $files = (Get-ChildItem dist).FullName
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $files --clobber
+          } else {
+            $pre = if ($tag -match '-') { '--prerelease' } else { $null }
+            gh release create $tag $files --title "Multistream Dock $tag" --generate-notes $pre
+          }
 
   linux-check:
     name: Linux compile check (headers only) + tests
