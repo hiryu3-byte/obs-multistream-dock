@@ -65,6 +65,16 @@ MultistreamDock::MultistreamDock(QWidget *parent) : QWidget(parent)
 	timer_ = new QTimer(this);
 	timer_->setInterval(1000);
 	connect(timer_, &QTimer::timeout, this, &MultistreamDock::Tick);
+	// Don't call into OBS's frontend here: this runs from obs_module_post_load,
+	// before OBS's main window and outputs exist. OnObsReady() starts the timer.
+}
+
+void MultistreamDock::OnObsReady()
+{
+	if (obsReady_ || shuttingDown_)
+		return;
+	obsReady_ = true;
+	monitor_.SetFrontendReady(true);
 	timer_->start();
 	Tick();
 }
@@ -336,8 +346,10 @@ void MultistreamDock::Move(Destination *d, int delta)
 
 void MultistreamDock::StartAll()
 {
+	if (!obsReady_)
+		return;
 	QStringList failed;
-	const bool mainLive = obs_frontend_streaming_active();
+	const bool mainLive = obsReady_ && obs_frontend_streaming_active();
 	for (auto *d : dests_) {
 		const auto &c = d->Config();
 		if (!c.enabled || d->Active())
@@ -430,7 +442,7 @@ void MultistreamDock::RunSpeedTest()
 		return;
 	}
 	const bool anyLive = std::any_of(dests_.begin(), dests_.end(), [](Destination *d) { return d->Active(); });
-	if ((anyLive || obs_frontend_streaming_active()) &&
+	if ((anyLive || (obsReady_ && obs_frontend_streaming_active())) &&
 	    QMessageBox::question(this, "Multistream",
 				  "You're streaming right now, so the test will measure only the upload that's left over, and it may "
 				  "briefly cause dropped frames.\n\nRun the test anyway?") != QMessageBox::Yes)
@@ -571,7 +583,7 @@ std::vector<PlanItem> MultistreamDock::Plan(const SystemProfile &sys, int replac
 
 void MultistreamDock::Tick()
 {
-	if (shuttingDown_)
+	if (shuttingDown_ || !obsReady_)
 		return;
 	monitor_.Tick();
 	for (auto *d : dests_)

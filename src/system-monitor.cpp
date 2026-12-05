@@ -129,8 +129,11 @@ void SystemMonitor::Tick()
 	profile_.renderLagPercent = renderTotal > 0 ? 100.0 * (s.renderLagged - a.renderLagged) / renderTotal : 0;
 
 	// OBS's own stream (it shares the upload link)
-	profile_.mainStreaming = obs_frontend_streaming_active();
+	profile_.mainStreaming = false;
 	profile_.mainVideoKbps = profile_.mainAudioKbps = 0;
+	if (!frontendReady_)
+		return;
+	profile_.mainStreaming = obs_frontend_streaming_active();
 	if (obs_output_t *main = obs_frontend_get_streaming_output()) {
 		obs_encoder_t *venc = obs_output_get_video_encoder(main);
 		obs_encoder_t *aenc = obs_output_get_audio_encoder(main, 0);

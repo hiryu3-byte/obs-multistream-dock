@@ -34,6 +34,7 @@ public:
 	void OnObsStreamStarted();
 	void OnObsStreamStopping();
 	void Shutdown(); // OBS is exiting: stop everything, save
+	void OnObsReady(); // OBS_FRONTEND_EVENT_FINISHED_LOADING
 
 	DockConfig &Settings() { return cfg_; }
 	void Save();
@@ -78,6 +79,7 @@ private:
 	QVBoxLayout *cardsLayout_ = nullptr;
 	bool findingsExpanded_ = true;
 	bool shuttingDown_ = false;
+	bool obsReady_ = false;
 };
 
 } // namespace msd

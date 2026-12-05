@@ -33,6 +33,9 @@ static void OnFrontendEvent(enum obs_frontend_event event, void *)
 	if (!g_dock)
 		return;
 	switch (event) {
+	case OBS_FRONTEND_EVENT_FINISHED_LOADING:
+		g_dock->OnObsReady();
+		break;
 	case OBS_FRONTEND_EVENT_STREAMING_STARTED:
 		g_dock->OnObsStreamStarted();
 		break;

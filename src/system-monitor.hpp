@@ -37,6 +37,10 @@ public:
 
 	uint64_t TotalRamBytes() const { return ramBytes_; }
 
+	// OBS's frontend (main window, stream output) only exists after
+	// OBS_FRONTEND_EVENT_FINISHED_LOADING; calling into it earlier crashes OBS.
+	void SetFrontendReady(bool ready) { frontendReady_ = ready; }
+
 private:
 	struct Sample {
 		uint32_t encSkipped, encTotal, renderLagged, renderTotal;
@@ -47,6 +51,7 @@ private:
 	std::deque<double> cpuWindow_;
 	SystemProfile profile_;
 	uint64_t ramBytes_ = 0;
+	bool frontendReady_ = false;
 };
 
 } // namespace msd
